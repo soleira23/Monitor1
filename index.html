@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor Multi-API</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f4f6f8;
+      margin: 0;
+      padding: 10px;
+    }
+    h1 {
+      color: #333;
+      font-size: 1.5rem;
+      text-align: center;
+    }
+    .container {
+      max-width: 700px;
+      margin: auto;
+      background: white;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 12px;
+      margin-bottom: 12px;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      background-color: #0078D4;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #005fa3;
+    }
+    .log {
+      margin-top: 20px;
+      background: #eef;
+      padding: 10px;
+      border-radius: 6px;
+      max-height: 400px;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+    }
+    .operation {
+      margin-bottom: 10px;
+      padding: 8px;
+      background: #fff;
+      border-left: 5px solid #0078D4;
+      font-size: 0.95rem;
+      word-wrap: break-word;
+    }
+    .operation.sell {
+      border-left-color: #d40000;
+    }
+    .token-label {
+      font-weight: bold;
+      margin-top: 20px;
+      margin-bottom: 5px;
+    }
+    @media (max-width: 480px) {
+      h1 {
+        font-size: 1.3rem;
+      }
+      .container {
+        padding: 10px;
+      }
+      input[type="text"], button {
+        font-size: 15px;
+        padding: 10px;
+      }
+      .operation {
+        font-size: 0.9rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🧭 Monitor Multi-API</h1>
+    <label class="token-label">🔐 API Token #1:</label>
+    <input type="text" id="apiToken1" placeholder="Token 1" />
+    <label class="token-label">🔐 API Token #2:</label>
+    <input type="text" id="apiToken2" placeholder="Token 2" />
+    <label class="token-label">🔐 API Token #3:</label>
+    <input type="text" id="apiToken3" placeholder="Token 3" />
+    <button id="startBtn">Iniciar monitoreo</button>
+
+    <div class="log" id="realOperationLog">
+      <h3>📊 Operaciones abiertas por API:</h3>
+      <div id="realOperations"></div>
+    </div>
+  </div>
+
+  <script>
+    const startBtn = document.getElementById('startBtn');
+    const realOperationsDiv = document.getElementById('realOperations');
+
+    // Mostrar operaciones guardadas al cargar la página
+    window.onload = () => {
+      const savedTokens = JSON.parse(localStorage.getItem('apiTokens')) || [];
+      const savedOps = JSON.parse(localStorage.getItem('realOperations')) || {};
+
+      savedTokens.forEach((token, index) => {
+        fetchRealOperations(token, index + 1);
+      });
+
+      Object.entries(savedOps).forEach(([key, ops]) => {
+        renderRealOperations(ops, key);
+      });
+    };
+
+    startBtn.addEventListener('click', () => {
+      const tokens = [
+        document.getElementById('apiToken1').value.trim(),
+        document.getElementById('apiToken2').value.trim(),
+        document.getElementById('apiToken3').value.trim()
+      ].filter(token => token !== '');
+
+      if (tokens.length === 0) {
+        alert('Por favor introduce al menos un token válido.');
+        return;
+      }
+
+      localStorage.setItem('apiTokens', JSON.stringify(tokens));
+
+      tokens.forEach((token, index) => {
+        setInterval(() => fetchRealOperations(token, index + 1), 2500); // 🔄 cada 2.5 segundos
+      });
+    });
+
+    function fetchRealOperations(token, tokenIndex) {
+      const options = {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      };
+
+      fetch('https://api.zaffex.com/token/trades/open', options)
+        .then(res => res.json())
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) {
+            saveOperations(tokenIndex, data); // 💾 guardar si hay operaciones
+          }
+          renderRealOperations(data, tokenIndex);
+        })
+        .catch(err => {
+          console.error(`Error al consultar API #${tokenIndex}:`, err);
+        });
+    }
+
+    function saveOperations(tokenIndex, data) {
+      const allOps = JSON.parse(localStorage.getItem('realOperations')) || {};
+      allOps[tokenIndex] = data;
+      localStorage.setItem('realOperations', JSON.stringify(allOps));
+    }
+
+    function renderRealOperations(data, tokenIndex) {
+      const sectionId = `token-${tokenIndex}`;
+      let section = document.getElementById(sectionId);
+
+      if (!section) {
+        section = document.createElement('div');
+        section.id = sectionId;
+        section.innerHTML = `<h4>🔐 API #${tokenIndex}</h4>`;
+        realOperationsDiv.appendChild(section);
+      }
+
+      section.innerHTML = `<h4>🔐 API #${tokenIndex}</h4>`;
+
+      if (!Array.isArray(data) || data.length === 0) {
+        section.innerHTML += '<p>No hay operaciones abiertas.</p>';
+        return;
+      }
+
+      data.forEach((op, index) => {
+        const div = document.createElement('div');
+        div.className = 'operation' + (op.direction === 'SELL' ? ' sell' : '');
+        div.innerText = `${index + 1}. ${op.direction === 'BUY' ? '✅' : '🔻'} ${op.direction} - ${op.symbol} - $${op.amount} - ${op.openTime || 'Sin hora'}`;
+        section.appendChild(div);
+      });
+    }
+  </script>
+</body>
+</html>
